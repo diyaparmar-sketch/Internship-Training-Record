@@ -1,4 +1,4 @@
-# Day 01
+# Day 02
 
 Date: 10-12-2026
 
@@ -206,3 +206,61 @@ A script checks each command for sk_live_... keys and swaps them for REDACTED. I
 5. Restore context after compacting
 
 Use SessionStart with the compact matcher. Its printed text goes into Claude's context (PostCompact's doesn't). Example: git status --short to list uncommitted changes.
+
+## Scheduled tasks and headless 
+- Four ways to automate Claude Code, from easiest to most control. Start with the first and move down only when you need to.
+
+1. Cloud scheduled tasks (the default)
+
+A saved bundle of prompt + repo + connectors that runs on Anthropic's cloud. You don't need a server or a machine left on overnight.
+
+- Triggers: a cron schedule (e.g. 9am daily), an HTTP POST to its API endpoint, or a GitHub event (e.g. a new PR).
+- Good for: morning dependency audits, PR triage, daily Sentry scans.
+- Create it: on the web at claude.ai/code/routines, or in the terminal with /schedule daily dependency audit at 9am.
+
+Limits: 
+- It's a research preview, so things may change.
+- It runs at most hourly.
+- Runs start from a fresh clone of your default branch and push to a claude/ branch. Use GitHub branch protection to control where it can push.
+
+2. Headless mode (-p)
+
+Runs Claude Code as a one-shot command with no UI, so it pipes like any shell tool. Use it when the job needs your environment or your own scripts.
+
+- git diff | claude -p "summarize the changes in this diff"
+- Structured output: add --output-format json and --json-schema to get clean data, then pull it out with jq '.structured_output'.
+- Multi-step jobs: save the JSON, then continue later with --resume <session_id>, e.g. plan first, carry out second.
+
+3. --bare (consistent CI runs)
+
+Skips auto-loading of hooks, skills, plugins, MCP servers, and CLAUDE.md, so runs depend less on each machine's setup. It starts faster, but it doesn't use your subscription login, so set ANTHROPIC_API_KEY.
+
+4. Agent SDK
+
+A TypeScript or Python library that embeds Claude Code inside your own app. It has the same engine as the CLI. You call query with a prompt and options (allowed tools, system prompt, permission mode) and handle the messages it streams back.
+
+## Code Review vs GitHub Action
+
+## Code Review
+
+- Needs a Team or Enterprise plan. An Owner of your Claude organization sets it up once.
+- Runs on Anthropic's infrastructure, so there's nothing to host.
+- Setup: turn it on in the org's Code Review settings, install the Claude GitHub app, pick repos, and confirm if a dialog appears.
+- Timing: every push (default, costs most), once on PR open, or only on @claude review.
+- Review agents check the diff against your whole codebase. Each issue is an inline comment with severity, explanation, and suggested fix.
+- It only comments. It doesn't approve, block, or push fixes. Your GitHub branch rules decide what merges.
+- Locally, /code-review checks your diff before you push, and --fix applies the findings.
+
+## GitHub Action (anthropics/claude-code-action@v1)
+
+- Needs a repo admin and a way to sign in, such as an API key.
+- Setup: run /install-github-app. It installs the app and saves your API key as a repo secret.
+- No prompt: waits for @claude in PR or issue comments.
+- With a prompt: runs as soon as the event fires, including on a schedule.
+- If setup already added a claude.yml, merge that one. Don't add a second.
+
+## Limit what a run can do (via claude_args)
+
+- --max-turns: caps the loop. Going over the cap fails the run, so leave room.
+- --allowedTools: tools allowed without asking. Start read-only.
+- --permission-mode dontAsk: denies everything else. Use it once your tool list is complete, because the default is auto mode, where a safety review can let unlisted tools through.
